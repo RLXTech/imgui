@@ -162,7 +162,6 @@ struct ImGui_ImplFreeType_FontSrcData
     FT_Face                         FtFace;
     ImGuiFreeTypeLoaderFlags        UserFlags;          // = ImFontConfig::FontLoaderFlags
     FT_Int32                        LoadFlags;
-    ImFontBaked*                    BakedLastActivated;
 };
 
 // Stored in ImFontBaked::FontLoaderDatas: pointer to SourcesCount instances of this. ALLOCATED BY CORE.
@@ -426,7 +425,6 @@ static bool ImGui_ImplFreeType_FontBakedInit(ImFontAtlas* atlas, ImFontConfig* s
         size *= (src->SizePixels / baked->ContainerFont->Sources[0]->SizePixels);
 
     ImGui_ImplFreeType_FontSrcData* bd_font_data = (ImGui_ImplFreeType_FontSrcData*)src->FontLoaderData;
-    bd_font_data->BakedLastActivated = baked;
 
     // We use one FT_Size per (source + baked) combination.
     ImGui_ImplFreeType_FontSrcBakedData* bd_baked_data = (ImGui_ImplFreeType_FontSrcBakedData*)loader_data_for_baked_src;
@@ -482,12 +480,11 @@ static bool ImGui_ImplFreeType_FontBakedLoadGlyph(ImFontAtlas* atlas, ImFontConf
     if (glyph_index == 0)
         return false;
 
-    if (bd_font_data->BakedLastActivated != baked) // <-- could use id
+    // Baked entries move when the atlas compacts. A recycled address may still refer to another size.
+    auto* bd_baked_data = static_cast<ImGui_ImplFreeType_FontSrcBakedData*>(loader_data_for_baked_src);
+    if (bd_font_data->FtFace->size != bd_baked_data->FtSize && FT_Activate_Size(bd_baked_data->FtSize) != 0)
     {
-        // Activate current size
-        ImGui_ImplFreeType_FontSrcBakedData* bd_baked_data = (ImGui_ImplFreeType_FontSrcBakedData*)loader_data_for_baked_src;
-        FT_Activate_Size(bd_baked_data->FtSize);
-        bd_font_data->BakedLastActivated = baked;
+        return false;
     }
 
     const FT_Glyph_Metrics* metrics = ImGui_ImplFreeType_LoadGlyph(bd_font_data, codepoint);
